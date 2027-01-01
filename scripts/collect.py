@@ -10,44 +10,29 @@ from google import genai
 DATA_PATH = Path("data/articles.json")
 STATS_PATH = Path("data/stats.json")
 SOURCES_PATH = Path("data/sources.json")
-CUTOFF_DATE = "2026-12-31"
+CUTOFF_DATE = "2026-01-01"
 
-CATEGORIES = [
-    "지상신호수집",
-    "지상전자공격",
-    "함정전자전",
-    "유인기",
-    "무인기",
-    "드론",
-    "위성",
-]
-
+CATEGORY_PLATFORM = {
+    "지상신호수집": "지상",
+    "지상전자공격": "지상",
+    "함정전자전": "함정",
+    "유인기": "유인기",
+    "무인기": "무인기",
+    "드론": "드론",
+    "위성": "위성",
+}
+CATEGORIES = list(CATEGORY_PLATFORM.keys())
 REGIONS = ["북미", "남중국해", "중동", "유럽"]
 
 EW_KEYWORDS = [
-    "electronic warfare",
-    "ew",
-    "elint",
-    "comint",
-    "sigint",
-    "hpm",
-    "jamming",
-    "radar warning",
-    "spectrum",
-    "counter-uas",
-    "전자전",
-    "신호수집",
-    "전자공격",
-    "재밍",
-    "전파탐지",
-    "대드론",
+    "electronic warfare", "ew", "elint", "comint", "sigint", "hpm",
+    "jamming", "radar warning", "spectrum", "counter-uas",
+    "전자전", "신호수집", "전자공격", "재밍", "전파탐지", "대드론",
 ]
 
 
 def load_json(path: Path, default):
-    if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
-    return default
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
 def save_json(path: Path, data):
@@ -59,8 +44,7 @@ def pure_korean(text: str) -> str:
     if not isinstance(text, str):
         return ""
     cleaned = re.sub(r"[A-Za-z]+", "", text)
-    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,·/")
-    return cleaned
+    return re.sub(r"\s{2,}", " ", cleaned).strip(" ,·/")
 
 
 def normalize_region(region: str) -> str:
@@ -100,7 +84,7 @@ def analyze_article(title: str, summary: str, default_country: str, default_regi
 3. category는 반드시 다음 중 하나: {CATEGORIES}
 4. region은 반드시 다음 중 하나: {REGIONS}
 5. country는 기사 발생 또는 발표 국가명(한글). 모르면 {default_country} 사용.
-6. event_detail은 주체·대상·수단·결과·운용환경을 매우 상세히 정리.
+6. event_detail은 주체·대상·수단·결과·운용환경을 상세히 정리.
 7. dedup_key는 중복 비교용 핵심 한글 키(20자 이내).
 
 제목: {title}
@@ -122,23 +106,19 @@ def analyze_article(title: str, summary: str, default_country: str, default_regi
   "dedup_key": "중복비교키"
 }}
 """
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-    )
-    raw = (response.text or "").strip()
-    raw = re.sub(r"^```json\s*|\s*```$", "", raw).strip()
+    res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    raw = re.sub(r"^```json\s*|\s*```$", "", (res.text or "").strip()).strip()
     parsed = json.loads(raw)
 
     category = parsed.get("category", "지상신호수집")
-    if category not in CATEGORIES:
+    if category not in CATEGORY_PLATFORM:
         category = "지상신호수집"
-
     region = normalize_region(parsed.get("region", default_region))
     country = pure_korean(parsed.get("country", default_country)) or default_country or "미상"
 
     return {
         "category": category,
+        "platform": CATEGORY_PLATFORM[category],
         "region": region,
         "country": country,
         "city": pure_korean(parsed.get("city", "")) or "미상",
@@ -158,8 +138,7 @@ def main():
     today_str = datetime.datetime.now(kst).strftime("%Y-%m-%d")
 
     sources = load_json(SOURCES_PATH, [])
-    existing = load_json(DATA_PATH, [])
-    existing = [a for a in existing if a.get("date", "") >= CUTOFF_DATE]
+    existing = [a for a in load_json(DATA_PATH, []) if a.get("date", "") >= CUTOFF_DATE]
 
     by_key = {}
     for item in existing:
@@ -171,12 +150,10 @@ def main():
         url = src.get("url", "")
         if not url.startswith("http"):
             continue
-
         default_country = src.get("country", "미상")
         default_region = normalize_region(src.get("region", "북미"))
 
-        entries = fetch_feed_entries(url)
-        for entry in entries:
+        for entry in fetch_feed_entries(url):
             title = entry.get("title", "")
             summary = entry.get("summary", "")
             link = entry.get("link", url)
