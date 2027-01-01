@@ -1,3 +1,4 @@
+print("[DEBUG] collect.py v-test-20270102")
 import datetime
 import json
 import os
