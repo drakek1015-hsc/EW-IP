@@ -2,6 +2,7 @@ import datetime
 import json
 import os
 import re
+import time
 from pathlib import Path
 import feedparser
 import requests
@@ -32,7 +33,13 @@ EW_KEYWORDS = [
 
 
 def load_json(path: Path, default):
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
+    if not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"[JSON오류] {path}: {exc}")
+        return default
 
 
 def save_json(path: Path, data):
@@ -59,6 +66,23 @@ def normalize_region(region: str) -> str:
     return "북미"
 
 
+def safe_float(value, default: float = 0.0) -> float:
+    try:
+        if value is None or value == "":
+            return default
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def extract_json_object(text: str) -> dict:
+    cleaned = (text or "").strip()
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.IGNORECASE).strip()
+    match = re.search(r"\{.*\}", cleaned, flags=re.DOTALL)
+    payload = match.group(0) if match else cleaned
+    return json.loads(payload)
+
+
 def fetch_feed_entries(name: str, url: str) -> list:
     try:
         resp = requests.get(
@@ -76,8 +100,13 @@ def fetch_feed_entries(name: str, url: str) -> list:
         return []
 
 
-def analyze_article(title: str, summary: str, default_country: str, default_region: str) -> dict:
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+def analyze_article(
+    client: genai.Client,
+    title: str,
+    summary: str,
+    default_country: str,
+    default_region: str,
+) -> dict:
     prompt = f"""
 다음 전자전 관련 기사를 분석하여 순수 한글 JSON으로만 응답하라.
 규칙:
@@ -90,7 +119,7 @@ def analyze_article(title: str, summary: str, default_country: str, default_regi
 7. dedup_key는 중복 비교용 핵심 한글 키(20자 이내).
 
 제목: {title}
-요약: {summary}
+요약: {summary[:1200]}
 
 출력 JSON 형식:
 {{
@@ -109,8 +138,7 @@ def analyze_article(title: str, summary: str, default_country: str, default_regi
 }}
 """
     res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
-    raw = re.sub(r"^```json\s*|\s*```$", "", (res.text or "").strip()).strip()
-    parsed = json.loads(raw)
+    parsed = extract_json_object(res.text or "")
 
     category = parsed.get("category", "지상신호수집")
     if category not in CATEGORY_PLATFORM:
@@ -124,8 +152,8 @@ def analyze_article(title: str, summary: str, default_country: str, default_regi
         "region": region,
         "country": country,
         "city": pure_korean(parsed.get("city", "")) or "미상",
-        "lat": float(parsed.get("lat", 0.0)),
-        "lon": float(parsed.get("lon", 0.0)),
+        "lat": safe_float(parsed.get("lat"), 0.0),
+        "lon": safe_float(parsed.get("lon"), 0.0),
         "who": pure_korean(parsed.get("who", "미상")) or "미상",
         "what": pure_korean(parsed.get("what", "전자전체계")) or "전자전체계",
         "event_detail": pure_korean(parsed.get("event_detail", "")),
@@ -135,26 +163,43 @@ def analyze_article(title: str, summary: str, default_country: str, default_regi
     }
 
 
+def build_record_key(record: dict) -> str:
+    dedup = (record.get("dedup_key") or "").strip()
+    url = (record.get("url") or "").strip()
+    if dedup and url:
+        return f"{dedup}::{url}"
+    return dedup or url or f"{record.get('date', '')}_{record.get('source_name', '')}_{record.get('what', '')}"
+
+
 def main():
+    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY 환경변수가 비어 있습니다. GitHub Secrets를 확인하세요.")
+
+    client = genai.Client(api_key=api_key)
     kst = datetime.timezone(datetime.timedelta(hours=9))
     today_str = datetime.datetime.now(kst).strftime("%Y-%m-%d")
 
     sources = load_json(SOURCES_PATH, [])
-    existing = [a for a in load_json(DATA_PATH, []) if a.get("date", "") >= CUTOFF_DATE]
+    existing = [a for a in load_json(DATA_PATH, []) if (a.get("date") or "") >= CUTOFF_DATE]
 
     by_key = {}
+    existing_urls = set()
     for item in existing:
-        key = item.get("dedup_key") or f"{item.get('country', '')}_{item.get('what', '')}"
-        if key not in by_key or item.get("date", "9999-99-99") < by_key[key].get("date", "9999-99-99"):
+        key = build_record_key(item)
+        if item.get("url"):
+            existing_urls.add(item["url"].strip())
+        if key not in by_key or (item.get("date") or "9999-99-99") < (by_key[key].get("date") or "9999-99-99"):
             by_key[key] = item
 
     matched_count = 0
     added_count = 0
+    ai_error_count = 0
 
     for src in sources:
         if src.get("collect_enabled") is False:
             continue
-        url = src.get("url", "")
+        url = (src.get("url") or "").strip()
         if not url.startswith("http"):
             continue
         default_country = src.get("country", "미상")
@@ -163,7 +208,7 @@ def main():
         for entry in fetch_feed_entries(src.get("name", "미상"), url):
             title = entry.get("title", "")
             summary = entry.get("summary", "")
-            link = entry.get("link", url)
+            link = (entry.get("link") or url).strip()
             if not any(kw in f"{title} {summary}".lower() for kw in EW_KEYWORDS):
                 continue
 
@@ -171,13 +216,21 @@ def main():
             pub_date = today_str
             parsed_time = entry.get("published_parsed") or entry.get("updated_parsed")
             if parsed_time:
-                pub_date = datetime.date(*parsed_time[:3]).isoformat()
+                try:
+                    pub_date = datetime.date(*parsed_time[:3]).isoformat()
+                except Exception:
+                    pub_date = today_str
             if pub_date < CUTOFF_DATE:
                 continue
 
+            if link in existing_urls:
+                continue
+
             try:
-                analyzed = analyze_article(title, summary, default_country, default_region)
+                analyzed = analyze_article(client, title, summary, default_country, default_region)
+                time.sleep(0.5)
             except Exception as exc:
+                ai_error_count += 1
                 print(f"[AI오류] {src.get('name', '미상')} - {title[:40]}: {exc}")
                 continue
 
@@ -188,9 +241,10 @@ def main():
                 "url": link,
                 **analyzed,
             }
-            key = record["dedup_key"]
+            key = build_record_key(record)
             if key not in by_key or record["date"] < by_key[key]["date"]:
                 by_key[key] = record
+                existing_urls.add(link)
                 added_count += 1
 
     final_articles = sorted(
@@ -203,7 +257,10 @@ def main():
     stats = load_json(STATS_PATH, {})
     stats[today_str] = len(final_articles)
     save_json(STATS_PATH, dict(sorted(stats.items())))
-    print(f"[완료] 매칭={matched_count}건, 신규/갱신={added_count}건, 누적={len(final_articles)}건")
+    print(
+        f"[완료] 매칭={matched_count}건, 신규/갱신={added_count}건, "
+        f"AI오류={ai_error_count}건, 누적={len(final_articles)}건"
+    )
 
 
 if __name__ == "__main__":
