@@ -26,8 +26,8 @@ REGIONS = ["북미", "남중국해", "중동", "유럽"]
 
 EW_KEYWORDS = [
     "electronic warfare", "ew", "elint", "comint", "sigint", "hpm",
-    "jamming", "radar warning", "spectrum", "counter-uas",
-    "전자전", "신호수집", "전자공격", "재밍", "전파탐지", "대드론",
+    "jamming", "radar warning", "spectrum", "counter-uas", "uav", "drone", "satellite",
+    "전자전", "신호수집", "전자공격", "재밍", "전파탐지", "대드론", "무인기", "위성",
 ]
 
 
@@ -59,7 +59,7 @@ def normalize_region(region: str) -> str:
     return "북미"
 
 
-def fetch_feed_entries(url: str) -> list:
+def fetch_feed_entries(name: str, url: str) -> list:
     try:
         resp = requests.get(
             url,
@@ -69,8 +69,10 @@ def fetch_feed_entries(url: str) -> list:
         resp.raise_for_status()
         feed = feedparser.parse(resp.content)
         entries = getattr(feed, "entries", [])
+        print(f"[피드] {name}: 상태={resp.status_code}, 항목={len(entries)}건")
         return list(entries[:20]) if entries else []
-    except Exception:
+    except Exception as exc:
+        print(f"[피드오류] {name}: {exc}")
         return []
 
 
@@ -146,20 +148,26 @@ def main():
         if key not in by_key or item.get("date", "9999-99-99") < by_key[key].get("date", "9999-99-99"):
             by_key[key] = item
 
+    matched_count = 0
+    added_count = 0
+
     for src in sources:
+        if src.get("collect_enabled") is False:
+            continue
         url = src.get("url", "")
         if not url.startswith("http"):
             continue
         default_country = src.get("country", "미상")
         default_region = normalize_region(src.get("region", "북미"))
 
-        for entry in fetch_feed_entries(url):
+        for entry in fetch_feed_entries(src.get("name", "미상"), url):
             title = entry.get("title", "")
             summary = entry.get("summary", "")
             link = entry.get("link", url)
             if not any(kw in f"{title} {summary}".lower() for kw in EW_KEYWORDS):
                 continue
 
+            matched_count += 1
             pub_date = today_str
             parsed_time = entry.get("published_parsed") or entry.get("updated_parsed")
             if parsed_time:
@@ -169,7 +177,8 @@ def main():
 
             try:
                 analyzed = analyze_article(title, summary, default_country, default_region)
-            except Exception:
+            except Exception as exc:
+                print(f"[AI오류] {src.get('name', '미상')} - {title[:40]}: {exc}")
                 continue
 
             record = {
@@ -182,6 +191,7 @@ def main():
             key = record["dedup_key"]
             if key not in by_key or record["date"] < by_key[key]["date"]:
                 by_key[key] = record
+                added_count += 1
 
     final_articles = sorted(
         by_key.values(),
@@ -193,6 +203,7 @@ def main():
     stats = load_json(STATS_PATH, {})
     stats[today_str] = len(final_articles)
     save_json(STATS_PATH, dict(sorted(stats.items())))
+    print(f"[완료] 매칭={matched_count}건, 신규/갱신={added_count}건, 누적={len(final_articles)}건")
 
 
 if __name__ == "__main__":
