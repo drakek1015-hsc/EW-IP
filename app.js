@@ -8,10 +8,47 @@ const CATEGORY_META = [
   { key: "위성", img: "assets/EW-IP-SPACE.webp" },
 ];
 
+const COUNTRY_COORDS = {
+  "대한민국": [35.9, 127.8],
+  "미국": [39.8, -98.5],
+  "이스라엘": [31.5, 34.8],
+  "아랍에미리트": [24.4, 54.4],
+  "사우디아라비아": [24.7, 46.7],
+  "튀르키예": [39.9, 32.9],
+  "싱가포르": [1.35, 103.8],
+  "필리핀": [14.6, 121.0],
+  "베트남": [21.0, 105.8],
+  "말레이시아": [3.1, 101.7],
+  "일본": [36.2, 138.2],
+  "대만": [23.7, 121.0],
+  "중국": [35.8, 104.2],
+  "홍콩": [22.3, 114.2],
+  "영국": [54.0, -2.0],
+  "프랑스": [46.6, 2.2],
+  "독일": [51.2, 10.4],
+  "이탈리아": [41.9, 12.5],
+  "스웨덴": [60.1, 18.6],
+  "스페인": [40.4, -3.7],
+  "폴란드": [52.0, 19.1],
+  "벨기에": [50.8, 4.3],
+  "스위스": [46.8, 8.2],
+};
+
+const REGIONS = ["북미", "남중국해", "중동", "유럽"];
+const SOURCE_TYPES = ["매체", "기관", "업체"];
+
 let articles = [];
 let stats = {};
 let sources = [];
 let activeCategory = "지상신호수집";
+
+function normalizeRegion(region) {
+  if (!region) return "북미";
+  if (region.includes("남중국해")) return "남중국해";
+  if (region.includes("중동")) return "중동";
+  if (region.includes("유럽")) return "유럽";
+  return "북미";
+}
 
 function switchTab(tabId, btn) {
   document.querySelectorAll(".tab").forEach((el) => (el.style.display = "none"));
@@ -21,9 +58,11 @@ function switchTab(tabId, btn) {
 }
 
 function renderCard(a) {
+  const country = a.country || "미상";
+  const city = a.city ? `(${a.city})` : "";
   return `
     <article class="card">
-      <div class="meta">${a.date} · ${a.category} · ${a.city} · ${a.source_name}(${a.source_type})</div>
+      <div class="meta">${a.date} · ${a.category} · ${country}${city} · ${a.source_name}(${a.source_type})</div>
       <div class="row"><strong>누가:</strong> ${a.who}</div>
       <div class="row"><strong>무엇을:</strong> ${a.what}</div>
       <div class="row"><strong>무슨일:</strong> ${a.event_detail}</div>
@@ -34,26 +73,46 @@ function renderCard(a) {
   `;
 }
 
-function renderMapBars() {
+function renderBriefing() {
+  const input = document.getElementById("briefingDate");
+  const targetDate = input.value;
+  const daily = articles.filter((a) => a.date === targetDate);
+  const cumulative = stats[targetDate] ?? articles.filter((a) => a.date <= targetDate).length;
+
+  document.getElementById("briefingSummary").textContent =
+    `${targetDate} 기준 · 당일 ${daily.length}건 / 누적 ${cumulative}건`;
+
+  const listEl = document.getElementById("briefingList");
+  listEl.innerHTML = daily.length
+    ? daily.map(renderCard).join("")
+    : `<div class="card">${targetDate} 일자 등록 기사 없음</div>`;
+}
+
+function renderCountryMapBars() {
   const box = document.getElementById("mapBox");
   box.querySelectorAll(".bar-pin").forEach((n) => n.remove());
 
   const grouped = {};
   for (const a of articles) {
-    const key = `${a.city}|${a.lat}|${a.lon}`;
-    if (!grouped[key]) grouped[key] = { city: a.city, lat: Number(a.lat), lon: Number(a.lon), items: [] };
-    grouped[key].items.push(a);
+    const country = a.country || "미상";
+    if (!grouped[country]) {
+      const coord = COUNTRY_COORDS[country] || [Number(a.lat) || 0, Number(a.lon) || 0];
+      grouped[country] = { country, lat: coord[0], lon: coord[1], items: [] };
+    }
+    grouped[country].items.push(a);
   }
 
   Object.values(grouped).forEach((g) => {
     const leftPct = ((g.lon + 180) / 360) * 100;
     const topPct = ((90 - g.lat) / 180) * 100;
+    const heightPx = Math.min(44, Math.max(10, 8 + g.items.length * 6));
+
     const pin = document.createElement("div");
     pin.className = "bar-pin";
     pin.style.left = `${leftPct}%`;
     pin.style.top = `${topPct}%`;
-    pin.style.height = `${Math.min(130, 22 + g.items.length * 16)}px`;
-    pin.innerHTML = `<span class="bar-count">${g.city} ${g.items.length}</span>`;
+    pin.style.height = `${heightPx}px`;
+    pin.innerHTML = `<span class="bar-count">${g.country} ${g.items.length}</span>`;
     pin.addEventListener("click", () => {
       document.getElementById("mapArticles").innerHTML = g.items.map(renderCard).join("");
     });
@@ -110,14 +169,24 @@ function renderStats() {
 }
 
 function renderSources() {
-  const groups = ["매체", "기관", "업체"];
-  document.getElementById("sourcesBoard").innerHTML = groups.map((type) => {
-    const items = sources.filter((s) => s.type === type);
-    const lis = items.map((s) =>
-      `<li>[${s.region || "기타"} · ${s.country || "기타"}] ${s.name} — <a class="origin-btn" href="${s.url}" target="_blank" rel="noopener noreferrer">🔗 접속</a></li>`
-    ).join("");
-    return `<div class="card"><h3>${type} (${items.length})</h3><ul>${lis || "<li>등록 대상 없음</li>"}</ul></div>`;
+  const panels = REGIONS.map((region) => {
+    const regionItems = sources.filter((s) => normalizeRegion(s.region) === region);
+    const typeBlocks = SOURCE_TYPES.map((type) => {
+      const list = regionItems.filter((s) => s.type === type);
+      const lis = list.map((s) =>
+        `<li>[${s.country || "기타"}] ${s.name} <a class="origin-btn" href="${s.url}" target="_blank" rel="noopener noreferrer">접속</a></li>`
+      ).join("");
+      return `
+        <div class="type-block">
+          <div class="type-title">${type} (${list.length})</div>
+          <ul>${lis || "<li>등록 없음</li>"}</ul>
+        </div>
+      `;
+    }).join("");
+    return `<div class="region-panel"><h3>${region} (${regionItems.length})</h3>${typeBlocks}</div>`;
   }).join("");
+
+  document.getElementById("sourcesBoard").innerHTML = `<div class="region-grid">${panels}</div>`;
 }
 
 async function boot() {
@@ -127,7 +196,13 @@ async function boot() {
     fetch("data/sources.json").then((r) => r.json()).catch(() => []),
   ]);
 
-  renderMapBars();
+  const dateInput = document.getElementById("briefingDate");
+  const latestDate = articles[0]?.date || "2026-12-31";
+  dateInput.value = latestDate;
+  dateInput.addEventListener("change", renderBriefing);
+
+  renderBriefing();
+  renderCountryMapBars();
   document.getElementById("mapArticles").innerHTML = articles.map(renderCard).join("");
   renderCategories();
   renderStats();
