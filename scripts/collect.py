@@ -4,6 +4,7 @@ import os
 import re
 from pathlib import Path
 import feedparser
+import requests
 from google import genai
 
 DATA_PATH = Path("data/articles.json")
@@ -21,6 +22,8 @@ CATEGORIES = [
     "위성",
 ]
 
+REGIONS = ["북미", "남중국해", "중동", "유럽"]
+
 EW_KEYWORDS = [
     "electronic warfare",
     "ew",
@@ -31,11 +34,13 @@ EW_KEYWORDS = [
     "jamming",
     "radar warning",
     "spectrum",
+    "counter-uas",
     "전자전",
     "신호수집",
     "전자공격",
     "재밍",
     "전파탐지",
+    "대드론",
 ]
 
 
@@ -58,7 +63,34 @@ def pure_korean(text: str) -> str:
     return cleaned
 
 
-def analyze_article(title: str, summary: str) -> dict:
+def normalize_region(region: str) -> str:
+    if not region:
+        return "북미"
+    if "남중국해" in region or "아시아" in region:
+        return "남중국해"
+    if "중동" in region:
+        return "중동"
+    if "유럽" in region:
+        return "유럽"
+    return "북미"
+
+
+def fetch_feed_entries(url: str) -> list:
+    try:
+        resp = requests.get(
+            url,
+            timeout=15,
+            headers={"User-Agent": "Mozilla/5.0 (compatible; EW-IP-Collector/1.0)"},
+        )
+        resp.raise_for_status()
+        feed = feedparser.parse(resp.content)
+        entries = getattr(feed, "entries", [])
+        return list(entries[:20]) if entries else []
+    except Exception:
+        return []
+
+
+def analyze_article(title: str, summary: str, default_country: str, default_region: str) -> dict:
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
     prompt = f"""
 다음 전자전 관련 기사를 분석하여 순수 한글 JSON으로만 응답하라.
@@ -66,8 +98,10 @@ def analyze_article(title: str, summary: str) -> dict:
 1. 영어 알파벳 및 영문 약어 절대 금지.
 2. 문장은 '~했습니다', '~이다' 대신 명사형·개조식 함축 문구 사용.
 3. category는 반드시 다음 중 하나: {CATEGORIES}
-4. event_detail은 주체·대상·수단·결과·운용환경을 상세히 정리.
-5. dedup_key는 중복 비교용 핵심 한글 키(20자 이내).
+4. region은 반드시 다음 중 하나: {REGIONS}
+5. country는 기사 발생 또는 발표 국가명(한글). 모르면 {default_country} 사용.
+6. event_detail은 주체·대상·수단·결과·운용환경을 매우 상세히 정리.
+7. dedup_key는 중복 비교용 핵심 한글 키(20자 이내).
 
 제목: {title}
 요약: {summary}
@@ -75,6 +109,8 @@ def analyze_article(title: str, summary: str) -> dict:
 출력 JSON 형식:
 {{
   "category": "지상신호수집",
+  "region": "{default_region}",
+  "country": "{default_country}",
   "city": "도시명",
   "lat": 37.5665,
   "lon": 126.978,
@@ -98,9 +134,14 @@ def analyze_article(title: str, summary: str) -> dict:
     if category not in CATEGORIES:
         category = "지상신호수집"
 
+    region = normalize_region(parsed.get("region", default_region))
+    country = pure_korean(parsed.get("country", default_country)) or default_country or "미상"
+
     return {
         "category": category,
-        "city": pure_korean(parsed.get("city", "미상")) or "미상",
+        "region": region,
+        "country": country,
+        "city": pure_korean(parsed.get("city", "")) or "미상",
         "lat": float(parsed.get("lat", 0.0)),
         "lon": float(parsed.get("lon", 0.0)),
         "who": pure_korean(parsed.get("who", "미상")) or "미상",
@@ -122,7 +163,7 @@ def main():
 
     by_key = {}
     for item in existing:
-        key = item.get("dedup_key") or f"{item.get('city','')}_{item.get('what','')}"
+        key = item.get("dedup_key") or f"{item.get('country', '')}_{item.get('what', '')}"
         if key not in by_key or item.get("date", "9999-99-99") < by_key[key].get("date", "9999-99-99"):
             by_key[key] = item
 
@@ -130,12 +171,12 @@ def main():
         url = src.get("url", "")
         if not url.startswith("http"):
             continue
-        feed = feedparser.parse(url)
-        entries = getattr(feed, "entries", [])
-        if not entries:
-            continue
 
-        for entry in entries[:20]:
+        default_country = src.get("country", "미상")
+        default_region = normalize_region(src.get("region", "북미"))
+
+        entries = fetch_feed_entries(url)
+        for entry in entries:
             title = entry.get("title", "")
             summary = entry.get("summary", "")
             link = entry.get("link", url)
@@ -150,7 +191,7 @@ def main():
                 continue
 
             try:
-                analyzed = analyze_article(title, summary)
+                analyzed = analyze_article(title, summary, default_country, default_region)
             except Exception:
                 continue
 
@@ -167,7 +208,7 @@ def main():
 
     final_articles = sorted(
         by_key.values(),
-        key=lambda x: (x.get("date", ""), x.get("city", "")),
+        key=lambda x: (x.get("date", ""), x.get("country", ""), x.get("city", "")),
         reverse=True,
     )
     save_json(DATA_PATH, final_articles)
