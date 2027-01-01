@@ -13,6 +13,7 @@
 
   <nav class="menu">
     <button class="active" onclick="switchTab('tab-briefing', this)">일일 브리핑</button>
+    <button onclick="switchTab('tab-weekly', this)">주간 브리핑</button>
     <button onclick="switchTab('tab-map', this)">나라별 기사 지도</button>
     <button onclick="switchTab('tab-category', this)">구분별 아카이브</button>
     <button onclick="switchTab('tab-stats', this)">일일 누적 통계</button>
@@ -25,11 +26,23 @@
         <h2>일일 브리핑</h2>
         <div class="briefing-controls">
           <label for="briefingDate">기준일:</label>
-          <input type="date" id="briefingDate" min="2026-12-31">
+          <input type="date" id="briefingDate" min="2026-01-01">
           <span id="briefingSummary" class="summary-chip"></span>
         </div>
       </div>
       <div id="briefingList"></div>
+    </section>
+
+    <section id="tab-weekly" class="tab" style="display:none;">
+      <div class="briefing-bar">
+        <h2>주간 브리핑 (카툰 취합본)</h2>
+        <div class="briefing-controls">
+          <label for="weeklySelect">주차 선택:</label>
+          <select id="weeklySelect"></select>
+          <span id="weeklySummary" class="summary-chip"></span>
+        </div>
+      </div>
+      <div id="weeklyComicBoard"></div>
     </section>
 
     <section id="tab-map" class="tab" style="display:none;">
@@ -47,12 +60,19 @@
     </section>
 
     <section id="tab-stats" class="tab" style="display:none;">
-      <h2>일일 누적 기사 건수 비교</h2>
+      <div class="briefing-bar">
+        <h2>일일 누적 통계</h2>
+        <div class="briefing-controls">
+          <label for="statsDate">기준일:</label>
+          <select id="statsDate"></select>
+          <span id="statsSummary" class="summary-chip"></span>
+        </div>
+      </div>
       <div id="statsBoard"></div>
     </section>
 
     <section id="tab-sources" class="tab" style="display:none;">
-      <h2>권역별 매체 · 기관 · 업체 목록</h2>
+      <h2>권역별 매체 · 기관 · 업체 목록 (기사 건수 표기)</h2>
       <div id="sourcesBoard"></div>
     </section>
   </main>
