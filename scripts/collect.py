@@ -12,7 +12,12 @@ DATA_PATH = Path("data/articles.json")
 STATS_PATH = Path("data/stats.json")
 SOURCES_PATH = Path("data/sources.json")
 CUTOFF_DATE = "2026-01-01"
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
+MODEL_CANDIDATES = [
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-3.8-flash",
+]
 
 CATEGORY_PLATFORM = {
     "지상신호수집": "지상",
@@ -101,6 +106,23 @@ def fetch_feed_entries(name: str, url: str) -> list:
         return []
 
 
+def resolve_working_model(client: genai.Client) -> str:
+    env_model = (os.environ.get("GEMINI_MODEL") or "").strip()
+    candidates = ([env_model] if env_model else []) + [
+        m for m in MODEL_CANDIDATES if m != env_model
+    ]
+
+    for model_name in candidates:
+        try:
+            client.models.generate_content(model=model_name, contents="응답: OK")
+            print(f"[모델확정] {model_name}")
+            return model_name
+        except Exception as exc:
+            print(f"[모델건너뜀] {model_name}: {exc}")
+
+    raise RuntimeError("사용 가능한 Gemini 모델을 찾지 못했습니다. GEMINI_MODEL 또는 키 권한을 확인하세요.")
+
+
 def analyze_article(
     client: genai.Client,
     model_name: str,
@@ -139,8 +161,21 @@ def analyze_article(
   "dedup_key": "중복비교키"
 }}
 """
-    res = client.models.generate_content(model=model_name, contents=prompt)
-    parsed = extract_json_object(res.text or "")
+    last_exc = None
+    for attempt in range(3):
+        try:
+            res = client.models.generate_content(model=model_name, contents=prompt)
+            parsed = extract_json_object(res.text or "")
+            break
+        except Exception as exc:
+            last_exc = exc
+            msg = str(exc)
+            if "429" in msg or "RESOURCE_EXHAUSTED" in msg or "503" in msg:
+                time.sleep(2.0 * (attempt + 1))
+                continue
+            raise
+    else:
+        raise last_exc
 
     category = parsed.get("category", "지상신호수집")
     if category not in CATEGORY_PLATFORM:
@@ -178,12 +213,12 @@ def main():
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY 환경변수가 비어 있습니다. GitHub Secrets를 확인하세요.")
 
-    model_name = (os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL).strip() or DEFAULT_MODEL
     max_new = int(os.environ.get("MAX_NEW_ARTICLES", "60"))
-    sleep_sec = float(os.environ.get("GEMINI_SLEEP_SEC", "0.6"))
+    sleep_sec = float(os.environ.get("GEMINI_SLEEP_SEC", "0.7"))
 
-    print(f"[설정] 모델={model_name}, 1회 신규 상한={max_new}건, 대기={sleep_sec}초")
     client = genai.Client(api_key=api_key)
+    model_name = resolve_working_model(client)
+    print(f"[설정] 모델={model_name}, 1회 신규 상한={max_new}건, 대기={sleep_sec}초")
 
     kst = datetime.timezone(datetime.timedelta(hours=9))
     today_str = datetime.datetime.now(kst).strftime("%Y-%m-%d")
