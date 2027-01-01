@@ -12,6 +12,7 @@ DATA_PATH = Path("data/articles.json")
 STATS_PATH = Path("data/stats.json")
 SOURCES_PATH = Path("data/sources.json")
 CUTOFF_DATE = "2026-01-01"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 CATEGORY_PLATFORM = {
     "지상신호수집": "지상",
@@ -102,6 +103,7 @@ def fetch_feed_entries(name: str, url: str) -> list:
 
 def analyze_article(
     client: genai.Client,
+    model_name: str,
     title: str,
     summary: str,
     default_country: str,
@@ -137,7 +139,7 @@ def analyze_article(
   "dedup_key": "중복비교키"
 }}
 """
-    res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+    res = client.models.generate_content(model=model_name, contents=prompt)
     parsed = extract_json_object(res.text or "")
 
     category = parsed.get("category", "지상신호수집")
@@ -176,7 +178,13 @@ def main():
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY 환경변수가 비어 있습니다. GitHub Secrets를 확인하세요.")
 
+    model_name = (os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    max_new = int(os.environ.get("MAX_NEW_ARTICLES", "60"))
+    sleep_sec = float(os.environ.get("GEMINI_SLEEP_SEC", "0.6"))
+
+    print(f"[설정] 모델={model_name}, 1회 신규 상한={max_new}건, 대기={sleep_sec}초")
     client = genai.Client(api_key=api_key)
+
     kst = datetime.timezone(datetime.timedelta(hours=9))
     today_str = datetime.datetime.now(kst).strftime("%Y-%m-%d")
 
@@ -195,8 +203,11 @@ def main():
     matched_count = 0
     added_count = 0
     ai_error_count = 0
+    stop_collecting = False
 
     for src in sources:
+        if stop_collecting:
+            break
         if src.get("collect_enabled") is False:
             continue
         url = (src.get("url") or "").strip()
@@ -206,6 +217,10 @@ def main():
         default_region = normalize_region(src.get("region", "북미"))
 
         for entry in fetch_feed_entries(src.get("name", "미상"), url):
+            if added_count >= max_new:
+                stop_collecting = True
+                break
+
             title = entry.get("title", "")
             summary = entry.get("summary", "")
             link = (entry.get("link") or url).strip()
@@ -227,8 +242,11 @@ def main():
                 continue
 
             try:
-                analyzed = analyze_article(client, title, summary, default_country, default_region)
-                time.sleep(0.5)
+                analyzed = analyze_article(
+                    client, model_name, title, summary, default_country, default_region
+                )
+                if sleep_sec > 0:
+                    time.sleep(sleep_sec)
             except Exception as exc:
                 ai_error_count += 1
                 print(f"[AI오류] {src.get('name', '미상')} - {title[:40]}: {exc}")
