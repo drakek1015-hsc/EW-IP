@@ -19,6 +19,7 @@ jobs:
       - run: pip install feedparser requests google-genai
       - env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
         run: python scripts/collect.py
       - run: |
           git config user.name "EW-IP Bot"
