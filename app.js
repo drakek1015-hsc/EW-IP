@@ -1,212 +1,336 @@
-const CATEGORY_META = [
-  { key: "지상신호수집", img: "assets/EW-IP-GROUND-ELINT, COMMINT, SIGINT.webp" },
-  { key: "지상전자공격", img: "assets/EW-IP-GROUND-HPM.webp" },
-  { key: "함정전자전", img: "assets/EW-IP-NAVAL.webp" },
-  { key: "유인기", img: "assets/EW-IP-AIR.webp" },
-  { key: "무인기", img: "assets/EW-IP-UAV.webp" },
-  { key: "드론", img: "assets/EW-IP-DRONE.webp" },
-  { key: "위성", img: "assets/EW-IP-SPACE.webp" },
-];
-
-const COUNTRY_COORDS = {
-  "대한민국": [35.9, 127.8],
-  "미국": [39.8, -98.5],
-  "이스라엘": [31.5, 34.8],
-  "아랍에미리트": [24.4, 54.4],
-  "사우디아라비아": [24.7, 46.7],
-  "튀르키예": [39.9, 32.9],
-  "싱가포르": [1.35, 103.8],
-  "필리핀": [14.6, 121.0],
-  "베트남": [21.0, 105.8],
-  "말레이시아": [3.1, 101.7],
-  "일본": [36.2, 138.2],
-  "대만": [23.7, 121.0],
-  "중국": [35.8, 104.2],
-  "홍콩": [22.3, 114.2],
-  "영국": [54.0, -2.0],
-  "프랑스": [46.6, 2.2],
-  "독일": [51.2, 10.4],
-  "이탈리아": [41.9, 12.5],
-  "스웨덴": [60.1, 18.6],
-  "스페인": [40.4, -3.7],
-  "폴란드": [52.0, 19.1],
-  "벨기에": [50.8, 4.3],
-  "스위스": [46.8, 8.2],
-};
-
-const REGIONS = ["북미", "남중국해", "중동", "유럽"];
-const SOURCE_TYPES = ["매체", "기관", "업체"];
-
-let articles = [];
-let stats = {};
-let sources = [];
-let activeCategory = "지상신호수집";
-
-function normalizeRegion(region) {
-  if (!region) return "북미";
-  if (region.includes("남중국해")) return "남중국해";
-  if (region.includes("중동")) return "중동";
-  if (region.includes("유럽")) return "유럽";
-  return "북미";
+:root {
+  --bg: #07111f;
+  --panel: #0e2038;
+  --line: #23456e;
+  --text: #e8f1fb;
+  --accent: #38bdf8;
 }
 
-function switchTab(tabId, btn) {
-  document.querySelectorAll(".tab").forEach((el) => (el.style.display = "none"));
-  document.getElementById(tabId).style.display = "block";
-  document.querySelectorAll(".menu button").forEach((b) => b.classList.remove("active"));
-  if (btn) btn.classList.add("active");
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
 }
 
-function renderCard(a) {
-  const country = a.country || "미상";
-  const city = a.city ? `(${a.city})` : "";
-  return `
-    <article class="card">
-      <div class="meta">${a.date} · ${a.category} · ${country}${city} · ${a.source_name}(${a.source_type})</div>
-      <div class="row"><strong>누가:</strong> ${a.who}</div>
-      <div class="row"><strong>무엇을:</strong> ${a.what}</div>
-      <div class="row"><strong>무슨일:</strong> ${a.event_detail}</div>
-      <div class="row"><strong>해외수출 시사점:</strong> ${a.export_implication}</div>
-      <div class="row"><strong>국내영업 시사점:</strong> ${a.domestic_implication}</div>
-      <a class="origin-btn" href="${a.url}" target="_blank" rel="noopener noreferrer" title="기사 원문 열기">📄 기사원문</a>
-    </article>
-  `;
+.banner img {
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+  display: block;
 }
 
-function renderBriefing() {
-  const input = document.getElementById("briefingDate");
-  const targetDate = input.value;
-  const daily = articles.filter((a) => a.date === targetDate);
-  const cumulative = stats[targetDate] ?? articles.filter((a) => a.date <= targetDate).length;
-
-  document.getElementById("briefingSummary").textContent =
-    `${targetDate} 기준 · 당일 ${daily.length}건 / 누적 ${cumulative}건`;
-
-  const listEl = document.getElementById("briefingList");
-  listEl.innerHTML = daily.length
-    ? daily.map(renderCard).join("")
-    : `<div class="card">${targetDate} 일자 등록 기사 없음</div>`;
+.menu {
+  display: flex;
+  gap: 8px;
+  padding: 12px 20px;
+  background: #0b192c;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
 }
 
-function renderCountryMapBars() {
-  const box = document.getElementById("mapBox");
-  box.querySelectorAll(".bar-pin").forEach((n) => n.remove());
-
-  const grouped = {};
-  for (const a of articles) {
-    const country = a.country || "미상";
-    if (!grouped[country]) {
-      const coord = COUNTRY_COORDS[country] || [Number(a.lat) || 0, Number(a.lon) || 0];
-      grouped[country] = { country, lat: coord[0], lon: coord[1], items: [] };
-    }
-    grouped[country].items.push(a);
-  }
-
-  Object.values(grouped).forEach((g) => {
-    const leftPct = ((g.lon + 180) / 360) * 100;
-    const topPct = ((90 - g.lat) / 180) * 100;
-    const heightPx = Math.min(44, Math.max(10, 8 + g.items.length * 6));
-
-    const pin = document.createElement("div");
-    pin.className = "bar-pin";
-    pin.style.left = `${leftPct}%`;
-    pin.style.top = `${topPct}%`;
-    pin.style.height = `${heightPx}px`;
-    pin.innerHTML = `<span class="bar-count">${g.country} ${g.items.length}</span>`;
-    pin.addEventListener("click", () => {
-      document.getElementById("mapArticles").innerHTML = g.items.map(renderCard).join("");
-    });
-    box.appendChild(pin);
-  });
+.menu button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 700;
 }
 
-function renderCategories() {
-  const grid = document.getElementById("categoryGrid");
-  grid.innerHTML = CATEGORY_META.map((c) => {
-    const count = articles.filter((a) => a.category === c.key).length;
-    const activeClass = c.key === activeCategory ? "active" : "";
-    return `
-      <div class="cat-card ${activeClass}" data-cat="${c.key}">
-        <img src="${c.img}" alt="${c.key}">
-        <div><strong>${c.key}</strong></div>
-        <div>${count}건</div>
-      </div>
-    `;
-  }).join("");
-
-  grid.querySelectorAll(".cat-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      activeCategory = card.dataset.cat;
-      renderCategories();
-      renderCategoryArticles();
-    });
-  });
-
-  renderCategoryArticles();
+.menu button.active,
+.menu button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
-function renderCategoryArticles() {
-  const list = articles.filter((a) => a.category === activeCategory);
-  document.getElementById("categoryArticles").innerHTML =
-    list.length ? list.map(renderCard).join("") : `<div class="card">${activeCategory} 등록 기사 없음</div>`;
+.wrap {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 20px;
 }
 
-function renderStats() {
-  const entries = Object.entries(stats).sort((a, b) => a[0].localeCompare(b[0]));
-  const maxVal = Math.max(1, ...entries.map((e) => Number(e[1])));
-  document.getElementById("statsBoard").innerHTML = entries.map(([date, count]) => {
-    const widthPct = (Number(count) / maxVal) * 100;
-    return `
-      <div class="card">
-        <div class="stat-row">
-          <strong style="min-width:110px;">${date}</strong>
-          <div class="stat-bar" style="width:${widthPct}%"></div>
-          <span><strong>${count}건</strong></span>
-        </div>
-      </div>
-    `;
-  }).join("");
+.briefing-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
 }
 
-function renderSources() {
-  const panels = REGIONS.map((region) => {
-    const regionItems = sources.filter((s) => normalizeRegion(s.region) === region);
-    const typeBlocks = SOURCE_TYPES.map((type) => {
-      const list = regionItems.filter((s) => s.type === type);
-      const lis = list.map((s) =>
-        `<li>[${s.country || "기타"}] ${s.name} <a class="origin-btn" href="${s.url}" target="_blank" rel="noopener noreferrer">접속</a></li>`
-      ).join("");
-      return `
-        <div class="type-block">
-          <div class="type-title">${type} (${list.length})</div>
-          <ul>${lis || "<li>등록 없음</li>"}</ul>
-        </div>
-      `;
-    }).join("");
-    return `<div class="region-panel"><h3>${region} (${regionItems.length})</h3>${typeBlocks}</div>`;
-  }).join("");
-
-  document.getElementById("sourcesBoard").innerHTML = `<div class="region-grid">${panels}</div>`;
+.briefing-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-async function boot() {
-  [articles, stats, sources] = await Promise.all([
-    fetch("data/articles.json").then((r) => r.json()).catch(() => []),
-    fetch("data/stats.json").then((r) => r.json()).catch(() => ({})),
-    fetch("data/sources.json").then((r) => r.json()).catch(() => []),
-  ]);
-
-  const dateInput = document.getElementById("briefingDate");
-  const latestDate = articles[0]?.date || "2026-12-31";
-  dateInput.value = latestDate;
-  dateInput.addEventListener("change", renderBriefing);
-
-  renderBriefing();
-  renderCountryMapBars();
-  document.getElementById("mapArticles").innerHTML = articles.map(renderCard).join("");
-  renderCategories();
-  renderStats();
-  renderSources();
+.briefing-controls input[type="date"],
+.briefing-controls select {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-weight: 700;
 }
 
-boot();
+.summary-chip {
+  background: #123257;
+  color: #bae6fd;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.map-box {
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #050c16;
+}
+
+.map-box img {
+  width: 100%;
+  display: block;
+}
+
+.bar-pin {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  width: 8px;
+  min-height: 8px;
+  max-height: 44px;
+  background: linear-gradient(180deg, #7dd3fc, #0284c7);
+  border: 1px solid #ffffff;
+  border-radius: 2px 2px 0 0;
+  cursor: pointer;
+}
+
+.bar-count {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 700;
+  color: #e0f2fe;
+  background: rgba(7, 17, 31, 0.88);
+  padding: 0 4px;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.cat-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.cat-card.active { border-color: var(--accent); }
+
+.cat-card img {
+  width: 100%;
+  height: 115px;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
+.comic-sheet {
+  background: #f8fafc;
+  color: #0f172a;
+  border: 4px solid #0f172a;
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 8px 8px 0 #1e293b;
+}
+
+.comic-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 3px solid #0f172a;
+  padding-bottom: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.comic-title { font-size: 20px; font-weight: 900; }
+
+.comic-badge {
+  background: #0284c7;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 4px 10px;
+  border: 2px solid #0f172a;
+  border-radius: 999px;
+}
+
+.comic-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.comic-panel {
+  position: relative;
+  background: #ffffff;
+  border: 3px solid #0f172a;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panel-num {
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  width: 28px;
+  height: 28px;
+  background: #facc15;
+  color: #0f172a;
+  border: 2px solid #0f172a;
+  border-radius: 50%;
+  font-weight: 900;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.panel-meta { font-size: 12px; font-weight: 800; color: #0369a1; padding-left: 16px; }
+.panel-art { width: 100%; height: 150px; object-fit: contain; background: #f1f5f9; border: 2px solid #0f172a; border-radius: 6px; }
+.speech-bubble { background: #fef9c3; border: 2px solid #0f172a; border-radius: 10px; padding: 9px 11px; font-size: 13px; font-weight: 700; }
+.panel-detail { font-size: 12.5px; line-height: 1.5; color: #1e293b; background: #e2e8f0; border-radius: 6px; padding: 8px; }
+.panel-stamps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11.5px; }
+.stamp { border: 2px dashed #0f172a; border-radius: 6px; padding: 5px 6px; background: #ffffff; }
+.stamp strong { display: block; color: #be123c; margin-bottom: 2px; }
+.panel-link { align-self: flex-end; background: #0f172a; color: #f8fafc; text-decoration: none; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 4px; }
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.stats-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.stats-card h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  color: var(--accent);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 115px 1fr 54px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.bar-track {
+  height: 18px;
+  background: #07111f;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #0284c7, #38bdf8);
+}
+
+.region-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.region-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+}
+
+.region-panel h3 {
+  margin: 0 0 10px;
+  color: var(--accent);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+
+.type-block { margin-bottom: 12px; }
+.type-title { font-size: 13px; font-weight: 700; color: #93c5fd; margin-bottom: 6px; }
+.type-block ul { margin: 0; padding-left: 16px; }
+.type-block li { margin-bottom: 6px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.count-pill {
+  background: #1e3a5f;
+  color: #e0f2fe;
+  border: 1px solid #38bdf8;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+
+.meta { font-size: 13px; color: #93c5fd; margin-bottom: 8px; font-weight: 700; }
+.row { margin: 5px 0; line-height: 1.55; }
+
+.origin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: #123257;
+  color: #e0f2fe;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+}
