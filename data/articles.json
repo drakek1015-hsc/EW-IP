@@ -1,1 +1,21 @@
-[]
+[
+  {
+    "date": "2026-12-31",
+    "source_name": "디펜스이십사",
+    "source_type": "매체",
+    "url": "https://defence24.com/industry/gps-could-bring-danish-infrastructure-to-a-standstill",
+    "category": "지상신호수집",
+    "platform": "지상",
+    "region": "유럽",
+    "country": "덴마크",
+    "city": "코펜하겐",
+    "lat": 55.6761,
+    "lon": 12.5683,
+    "who": "덴마크 국가연구기관",
+    "what": "위성항법 및 시각동기화 체계",
+    "event_detail": "덴마크 발트해 및 본홀름 섬 일대 위성항법 신호 교란 발생 및 국가 핵심 기반시설의 시간 동기화 취약성 노출, 광섬유 기반 대체 인프라 구축 진행",
+    "export_implication": "핵심 기반시설 보호를 위한 항재밍 및 대체 시각동기화 기술 수요 증가",
+    "domestic_implication": "국가 주요 시설 대상 전파 교란 대응 항재밍 장비 및 백업 체계 영업 기회 확대",
+    "dedup_key": "덴마크위성신호교란취약성"
+  }
+]
