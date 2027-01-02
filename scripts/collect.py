@@ -1,4 +1,3 @@
-print("[DEBUG] collect.py v-test-20270102")
 import datetime
 import json
 import os
@@ -12,7 +11,7 @@ from google import genai
 DATA_PATH = Path("data/articles.json")
 STATS_PATH = Path("data/stats.json")
 SOURCES_PATH = Path("data/sources.json")
-CUTOFF_DATE = "2026-01-01"
+CUTOFF_DATE = "2026-12-01"
 
 MODEL_CANDIDATES = [
     "gemini-3.5-flash-lite",
