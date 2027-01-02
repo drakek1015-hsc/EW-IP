@@ -33,51 +33,58 @@ REGIONS = ["북미", "남중국해", "중동", "유럽"]
 
 NON_EW_NOISE_TERMS = [
     "반부패", "부패", "숙청", "문학예술", "문화예술", "주식", "증시", "배당",
-    "기상레이더", "항공관제", "진수식", "선박건조", "조선소",
-    "우주관광", "기상위성", "지구관측", "발사체회수", "우주정거장",
+    "기상레이더", "항공관제", "진수식", "선박건조", "조선소", "산소시스템",
+    "우주관광", "기상위성", "지구관측", "발사체회수", "우주정거장", "군비통제",
     "corruption", "anti-corruption", "stock market", "earnings", "box office",
     "weather radar", "air traffic control", "shipyard", "launch ceremony",
     "space tourism", "weather satellite", "earth observation", "iss crew", "ipo",
+    "arms control", "oxygen system", "dam ",
 ]
 
 EW_CORE_TERMS = [
     "electronic warfare", "electronic attack", "electronic protection", "electronic support",
-    "elint", "comint", "sigint", "hpm", "high-power microwave",
-    "jamming", "jammer", "anti-jam", "eccm", "ecm", "esm", "rwr",
-    "spoofing", "gnss spoofing", "gps spoofing", "radar warning",
-    "ea-18g", "ec-37b", "ea-37b",
-    "electromagnetic spectrum", "spectrum dominance", "spectrum warfare",
-    "directed energy", "rf warfare", "direction finding", "deception",
+    "elint", "comint", "sigint", "masint",
+    "jamming", "jammer", "anti-jam", "anti-jamming",
+    "spoofing", "gnss spoofing", "gps spoofing",
+    "radar warning receiver", "electronic countermeasures", "electronic support measures",
+    "ea-18g", "growler", "ec-37b", "ea-37b", "compass call",
+    "electromagnetic spectrum operations", "emso", "spectrum warfare", "spectrum dominance",
+    "high-power microwave", "directed energy", "rf jamming", "signal intelligence",
     "satellite jamming", "space electronic warfare", "counterspace",
+    "ew suite", "ew pod", "ew system", "self-protection pod", "chaff and flare",
+    "sead", "dead", "suppression of enemy air defenses",
+    "anti-radiation missile", "harm missile", "agm-88",
     "전자전", "전자공격", "전자보호", "전자지원", "신호정보", "신호수집",
-    "통신감청", "재밍", "재머", "항재밍", "스푸핑", "기만", "전파탐지",
-    "전파방해", "전자기스펙트럼", "고출력마이크로파", "지향성에너지", "방향탐지",
-    "위성재밍", "대우주전", "우주전자전",
+    "통신감청", "재밍", "재머", "항재밍", "스푸핑", "기만체계", "전파방해",
+    "전자기스펙트럼", "고출력마이크로파", "지향성에너지", "대레이더미사일",
+    "위성재밍", "대우주전", "우주전자전", "방공망제압",
 ]
 
-PLATFORM_EW_CONTEXT_TERMS = [
-    "ew", "ea", "ep", "es", "elint", "comint", "sigint",
-    "jam", "jammer", "jamming", "anti-jam", "eccm", "ecm", "esm", "rwr",
-    "spoof", "spoofing", "gnss", "deception", "ew suite", "electronic warfare suite",
-    "self-protection", "spectrum", "rf", "counter-uas", "c-uas", "anti-drone",
-    "전자전", "전자공격", "재밍", "재머", "항재밍", "스푸핑", "기만",
-    "전파", "신호", "대드론", "대무인기",
-]
+EW_ABBR_RE = re.compile(
+    r"\b(ew|elint|comint|sigint|emso|rwr|esm|ecm|eccm|hpm|sead|dead|c-uas|epw)\b",
+    flags=re.IGNORECASE,
+)
+
+PLATFORM_EW_CONTEXT_RE = re.compile(
+    r"\b("
+    r"jam|jammer|jamming|anti-jam|anti-jamming|spoof|spoofing|deception|"
+    r"elint|comint|sigint|emso|rwr|esm|ecm|eccm|hpm|ew|"
+    r"electronic warfare|electronic attack|electronic protection|electronic support|"
+    r"counter-uas|c-uas|high-power microwave|anti-radiation|"
+    r"전자전|전자공격|전자보호|전자지원|신호정보|신호수집|재밍|재머|항재밍|스푸핑|전파방해|기만|고출력마이크로파"
+    r")\b",
+    flags=re.IGNORECASE,
+)
 
 PLATFORM_TERMS = [
-    "manned", "fighter", "aircraft", "uav", "drone", "uas", "counter-uas", "c-uas",
-    "naval", "ship", "warship", "destroyer", "frigate", "submarine", "vessel",
-    "radar", "radars",
-    "space", "satellite", "satellites", "orbit", "orbital", "constellation",
+    "fighter", "aircraft", "uav", "drone", "uas", "counter-uas", "c-uas",
+    "naval", "warship", "destroyer", "frigate", "submarine",
+    "radar", "radars", "aesa",
+    "space", "satellite", "satellites", "orbit", "orbital",
     "유인기", "전투기", "무인기", "드론", "대드론",
     "함정", "군함", "구축함", "호위함", "잠수함", "레이다", "레이더",
     "우주", "위성", "궤도", "군집위성",
 ]
-
-EW_ABBR_RE = re.compile(
-    r"\b(ew|ea|ep|es|elint|comint|sigint|hpm|rwr|esm|ecm|eccm|c-uas|rf)\b",
-    flags=re.IGNORECASE,
-)
 
 
 def is_ew_article(title: str, summary: str) -> bool:
@@ -87,7 +94,7 @@ def is_ew_article(title: str, summary: str) -> bool:
     if any(term in text for term in EW_CORE_TERMS) or EW_ABBR_RE.search(text):
         return True
     if any(p in text for p in PLATFORM_TERMS):
-        return any(ctx in text for ctx in PLATFORM_EW_CONTEXT_TERMS)
+        return bool(PLATFORM_EW_CONTEXT_RE.search(text))
     return False
 
 
@@ -164,7 +171,6 @@ def resolve_working_model(client: genai.Client) -> str:
     candidates = ([env_model] if env_model else []) + [
         m for m in MODEL_CANDIDATES if m != env_model
     ]
-
     for model_name in candidates:
         try:
             client.models.generate_content(model=model_name, contents='{"ok": true}')
@@ -172,8 +178,7 @@ def resolve_working_model(client: genai.Client) -> str:
             return model_name
         except Exception as exc:
             print(f"[모델건너뜀] {model_name}: {exc}")
-
-    raise RuntimeError("사용 가능한 Gemini 모델을 찾지 못했습니다. GEMINI_MODEL 또는 키 권한을 확인하세요.")
+    raise RuntimeError("사용 가능한 Gemini 모델을 찾지 못했습니다.")
 
 
 def analyze_article(
@@ -188,7 +193,7 @@ def analyze_article(
 다음 기사가 군사 전자전(EW·신호정보·재밍·스푸핑·레이더경보·대드론 전자공격·전자기스펙트럼전)과 직접 관련 있는지 판정하고 JSON으로만 응답하라.
 
 엄격한 제외 기준(하나라도 해당하면 is_ew는 반드시 false):
-- 일반 정치·부패단속·숙청·문화예술·외교행사·단순 경제/주식/IPO 기사
+- 일반 정치·부패단속·숙청·문화예술·외교행사·단순 경제/주식/IPO/군비통제 기사
 - 유인기·무인기·드론·대드론 기사라도 재밍·스푸핑·신호정보·전자공격·전파방해·전자전장비(EW/ESM/ECM/RWR)와 무관한 일반 기체/조달/비행/물리 요격 기사
 - 함정·레이다 기사라도 건조·진수·기항·기상/관제·단순 탐지/물리 요격만 다루고 재밍·항재밍(ECCM)·스푸핑·기만·전자지원(ESM)·전자공격(ECM)·신호정보와 무관한 기사
 - 우주·위성 기사라도 발사·궤도·통신·기상/관측·탐사·잔해만 다루고 재밍·스푸핑·항재밍·전자공격·신호정보·대우주 전자전과 무관한 기사
@@ -223,7 +228,7 @@ def analyze_article(
 }}
 """
     last_exc = None
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             res = client.models.generate_content(model=model_name, contents=prompt)
             parsed = extract_json_object(res.text or "")
@@ -232,7 +237,9 @@ def analyze_article(
             last_exc = exc
             msg = str(exc)
             if "429" in msg or "RESOURCE_EXHAUSTED" in msg or "503" in msg:
-                time.sleep(2.0 * (attempt + 1))
+                retry_match = re.search(r"retryDelay['\"]?\s*[:=]\s*['\"]?(\d+)", msg)
+                wait_sec = float(retry_match.group(1)) + 1.5 if retry_match else 12.0 * (attempt + 1)
+                time.sleep(min(wait_sec, 65.0))
                 continue
             raise
     else:
@@ -274,14 +281,13 @@ def build_record_key(record: dict) -> str:
 def main():
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
-        raise RuntimeError("GEMINI_API_KEY 환경변수가 비어 있습니다. GitHub Secrets를 확인하세요.")
+        raise RuntimeError("GEMINI_API_KEY 환경변수가 비어 있습니다.")
 
     max_new = int(os.environ.get("MAX_NEW_ARTICLES", "60"))
-    sleep_sec = float(os.environ.get("GEMINI_SLEEP_SEC", "0.7"))
+    sleep_sec = float(os.environ.get("GEMINI_SLEEP_SEC", "4.5"))
 
     client = genai.Client(api_key=api_key)
     model_name = resolve_working_model(client)
-    print(f"[설정] 기준일={CUTOFF_DATE}, 모델={model_name}, 1회 신규 상한={max_new}건, 대기={sleep_sec}초")
 
     kst = datetime.timezone(datetime.timedelta(hours=9))
     today_str = datetime.datetime.now(kst).strftime("%Y-%m-%d")
@@ -358,6 +364,8 @@ def main():
             record = {
                 "date": pub_date,
                 "source_name": src.get("name", "미상"),
+                "source_name_en": src.get("name_en", src.get("name", "Unknown")),
+                "source_title": title.strip(),
                 "source_type": src.get("type", "매체"),
                 "url": link,
                 **analyzed,
