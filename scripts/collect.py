@@ -31,19 +31,50 @@ CATEGORY_PLATFORM = {
 CATEGORIES = list(CATEGORY_PLATFORM.keys())
 REGIONS = ["북미", "남중국해", "중동", "유럽"]
 
-EW_KEYWORDS = [
-    "electronic warfare", "electronic attack", "electronic protection", "electronic support",
-    "elint", "comint", "sigint", "hpm", "high-power microwave",
-    "jamming", "jammer", "anti-jam", "spoofing", "gnss spoofing",
-    "radar warning", "rwr", "esm", "ecm", "eccm", "ea-18g", "ec-37b", "ea-37b",
-    "electromagnetic spectrum", "spectrum dominance", "spectrum warfare",
-    "counter-uas", "c-uas", "directed energy", "rf warfare",
-    "전자전", "전자공격", "전자보호", "전자지원", "신호정보", "신호수집",
-    "통신감청", "재밍", "재머", "항재밍", "스푸핑", "기만", "전파탐지",
-    "전파방해", "전자기스펙트럼", "대드론", "고출력마이크로파", "지향성에너지",
+NON_EW_NOISE_TERMS = [
+    "반부패", "부패", "숙청", "문학예술", "문화예술", "주식", "증시", "배당",
+    "기상레이더", "항공관제", "진수식", "선박건조", "조선소",
+    "우주관광", "기상위성", "지구관측", "발사체회수", "우주정거장",
+    "corruption", "anti-corruption", "stock market", "earnings", "box office",
+    "weather radar", "air traffic control", "shipyard", "launch ceremony",
+    "space tourism", "weather satellite", "earth observation", "iss crew", "ipo",
 ]
 
-EW_WORD_BOUNDARY_RE = re.compile(
+EW_CORE_TERMS = [
+    "electronic warfare", "electronic attack", "electronic protection", "electronic support",
+    "elint", "comint", "sigint", "hpm", "high-power microwave",
+    "jamming", "jammer", "anti-jam", "eccm", "ecm", "esm", "rwr",
+    "spoofing", "gnss spoofing", "gps spoofing", "radar warning",
+    "ea-18g", "ec-37b", "ea-37b",
+    "electromagnetic spectrum", "spectrum dominance", "spectrum warfare",
+    "directed energy", "rf warfare", "direction finding", "deception",
+    "satellite jamming", "space electronic warfare", "counterspace",
+    "전자전", "전자공격", "전자보호", "전자지원", "신호정보", "신호수집",
+    "통신감청", "재밍", "재머", "항재밍", "스푸핑", "기만", "전파탐지",
+    "전파방해", "전자기스펙트럼", "고출력마이크로파", "지향성에너지", "방향탐지",
+    "위성재밍", "대우주전", "우주전자전",
+]
+
+PLATFORM_EW_CONTEXT_TERMS = [
+    "ew", "ea", "ep", "es", "elint", "comint", "sigint",
+    "jam", "jammer", "jamming", "anti-jam", "eccm", "ecm", "esm", "rwr",
+    "spoof", "spoofing", "gnss", "deception", "ew suite", "electronic warfare suite",
+    "self-protection", "spectrum", "rf", "counter-uas", "c-uas", "anti-drone",
+    "전자전", "전자공격", "재밍", "재머", "항재밍", "스푸핑", "기만",
+    "전파", "신호", "대드론", "대무인기",
+]
+
+PLATFORM_TERMS = [
+    "manned", "fighter", "aircraft", "uav", "drone", "uas", "counter-uas", "c-uas",
+    "naval", "ship", "warship", "destroyer", "frigate", "submarine", "vessel",
+    "radar", "radars",
+    "space", "satellite", "satellites", "orbit", "orbital", "constellation",
+    "유인기", "전투기", "무인기", "드론", "대드론",
+    "함정", "군함", "구축함", "호위함", "잠수함", "레이다", "레이더",
+    "우주", "위성", "궤도", "군집위성",
+]
+
+EW_ABBR_RE = re.compile(
     r"\b(ew|ea|ep|es|elint|comint|sigint|hpm|rwr|esm|ecm|eccm|c-uas|rf)\b",
     flags=re.IGNORECASE,
 )
@@ -51,10 +82,12 @@ EW_WORD_BOUNDARY_RE = re.compile(
 
 def is_ew_article(title: str, summary: str) -> bool:
     text = f"{title} {summary}".lower()
-    if any(kw in text for kw in EW_KEYWORDS):
+    if any(term in text for term in NON_EW_NOISE_TERMS):
+        return False
+    if any(term in text for term in EW_CORE_TERMS) or EW_ABBR_RE.search(text):
         return True
-    if EW_WORD_BOUNDARY_RE.search(text):
-        return True
+    if any(p in text for p in PLATFORM_TERMS):
+        return any(ctx in text for ctx in PLATFORM_EW_CONTEXT_TERMS)
     return False
 
 
@@ -152,8 +185,13 @@ def analyze_article(
     default_region: str,
 ) -> dict:
     prompt = f"""
-다음 기사가 군사 전자전(EW·신호정보·재밍·스푸핑·레이더경보·대드론·전자기스펙트럼전)과 직접 관련 있는지 판정하고 JSON으로만 응답하라.
-일반 정치·부패단속·문화예술·외교행사·단순 경제/주식 기사는 반드시 is_ew를 false로 설정하라.
+다음 기사가 군사 전자전(EW·신호정보·재밍·스푸핑·레이더경보·대드론 전자공격·전자기스펙트럼전)과 직접 관련 있는지 판정하고 JSON으로만 응답하라.
+
+엄격한 제외 기준(하나라도 해당하면 is_ew는 반드시 false):
+- 일반 정치·부패단속·숙청·문화예술·외교행사·단순 경제/주식/IPO 기사
+- 유인기·무인기·드론·대드론 기사라도 재밍·스푸핑·신호정보·전자공격·전파방해·전자전장비(EW/ESM/ECM/RWR)와 무관한 일반 기체/조달/비행/물리 요격 기사
+- 함정·레이다 기사라도 건조·진수·기항·기상/관제·단순 탐지/물리 요격만 다루고 재밍·항재밍(ECCM)·스푸핑·기만·전자지원(ESM)·전자공격(ECM)·신호정보와 무관한 기사
+- 우주·위성 기사라도 발사·궤도·통신·기상/관측·탐사·잔해만 다루고 재밍·스푸핑·항재밍·전자공격·신호정보·대우주 전자전과 무관한 기사
 
 규칙:
 1. 영어 알파벳 및 영문 약어 절대 금지(JSON 키와 is_ew 불리언 제외).
@@ -233,36 +271,6 @@ def build_record_key(record: dict) -> str:
     return dedup or url or f"{record.get('date', '')}_{record.get('source_name', '')}_{record.get('what', '')}"
 
 
-def prune_existing_articles(client: genai.Client, model_name: str, articles: list, sleep_sec: float) -> list:
-    kept = []
-    removed = 0
-    for item in articles:
-        title = f"{item.get('what', '')} {item.get('who', '')}"
-        summary = f"{item.get('event_detail', '')} {item.get('export_implication', '')}"
-        try:
-            analyzed = analyze_article(
-                client,
-                model_name,
-                title,
-                summary,
-                item.get("country", "미상"),
-                item.get("region", "북미"),
-            )
-            if sleep_sec > 0:
-                time.sleep(sleep_sec)
-            if analyzed["is_ew"]:
-                cleaned = {k: v for k, v in item.items()}
-                cleaned.update({k: v for k, v in analyzed.items() if k != "is_ew"})
-                kept.append(cleaned)
-            else:
-                removed += 1
-        except Exception as exc:
-            print(f"[정리보류] {item.get('what', '')[:30]}: {exc}")
-            kept.append(item)
-    print(f"[기존정리] 제거={removed}건, 유지={len(kept)}건")
-    return kept
-
-
 def main():
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
@@ -270,22 +278,16 @@ def main():
 
     max_new = int(os.environ.get("MAX_NEW_ARTICLES", "60"))
     sleep_sec = float(os.environ.get("GEMINI_SLEEP_SEC", "0.7"))
-    prune_non_ew = (os.environ.get("PRUNE_NON_EW") or "").strip().lower() in {"1", "true", "yes"}
 
     client = genai.Client(api_key=api_key)
     model_name = resolve_working_model(client)
-    print(
-        f"[설정] 기준일={CUTOFF_DATE}, 모델={model_name}, "
-        f"1회 신규 상한={max_new}건, 기존정리={prune_non_ew}"
-    )
+    print(f"[설정] 기준일={CUTOFF_DATE}, 모델={model_name}, 1회 신규 상한={max_new}건, 대기={sleep_sec}초")
 
     kst = datetime.timezone(datetime.timedelta(hours=9))
     today_str = datetime.datetime.now(kst).strftime("%Y-%m-%d")
 
     sources = load_json(SOURCES_PATH, [])
     existing = [a for a in load_json(DATA_PATH, []) if (a.get("date") or "") >= CUTOFF_DATE]
-    if prune_non_ew and existing:
-        existing = prune_existing_articles(client, model_name, existing, sleep_sec)
 
     by_key = {}
     existing_urls = set()
