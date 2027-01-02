@@ -32,20 +32,17 @@ CATEGORIES = list(CATEGORY_PLATFORM.keys())
 REGIONS = ["북미", "남중국해", "중동", "유럽"]
 
 EW_KEYWORDS = [
-    # 영문 핵심 전자전 용어
     "electronic warfare", "electronic attack", "electronic protection", "electronic support",
     "elint", "comint", "sigint", "hpm", "high-power microwave",
     "jamming", "jammer", "anti-jam", "spoofing", "gnss spoofing",
     "radar warning", "rwr", "esm", "ecm", "eccm", "ea-18g", "ec-37b", "ea-37b",
     "electromagnetic spectrum", "spectrum dominance", "spectrum warfare",
     "counter-uas", "c-uas", "directed energy", "rf warfare",
-    # 한글 핵심 전자전 용어
     "전자전", "전자공격", "전자보호", "전자지원", "신호정보", "신호수집",
     "통신감청", "재밍", "재머", "항재밍", "스푸핑", "기만", "전파탐지",
     "전파방해", "전자기스펙트럼", "대드론", "고출력마이크로파", "지향성에너지",
 ]
 
-# 짧은 영문 약어 오탐 방지(예: new, review, news에 ew가 걸리는 문제 차단)
 EW_WORD_BOUNDARY_RE = re.compile(
     r"\b(ew|ea|ep|es|elint|comint|sigint|hpm|rwr|esm|ecm|eccm|c-uas|rf)\b",
     flags=re.IGNORECASE,
@@ -155,9 +152,11 @@ def analyze_article(
     default_region: str,
 ) -> dict:
     prompt = f"""
-다음 전자전 관련 기사를 분석하여 순수 한글 JSON으로만 응답하라.
+다음 기사가 군사 전자전(EW·신호정보·재밍·스푸핑·레이더경보·대드론·전자기스펙트럼전)과 직접 관련 있는지 판정하고 JSON으로만 응답하라.
+일반 정치·부패단속·문화예술·외교행사·단순 경제/주식 기사는 반드시 is_ew를 false로 설정하라.
+
 규칙:
-1. 영어 알파벳 및 영문 약어 절대 금지.
+1. 영어 알파벳 및 영문 약어 절대 금지(JSON 키와 is_ew 불리언 제외).
 2. 문장은 '~했습니다', '~이다' 대신 명사형·개조식 함축 문구 사용.
 3. category는 반드시 다음 중 하나: {CATEGORIES}
 4. region은 반드시 다음 중 하나: {REGIONS}
@@ -170,6 +169,7 @@ def analyze_article(
 
 출력 JSON 형식:
 {{
+  "is_ew": true,
   "category": "지상신호수집",
   "region": "{default_region}",
   "country": "{default_country}",
@@ -200,6 +200,7 @@ def analyze_article(
     else:
         raise last_exc
 
+    is_ew = bool(parsed.get("is_ew", False))
     category = parsed.get("category", "지상신호수집")
     if category not in CATEGORY_PLATFORM:
         category = "지상신호수집"
@@ -207,6 +208,7 @@ def analyze_article(
     country = pure_korean(parsed.get("country", default_country)) or default_country or "미상"
 
     return {
+        "is_ew": is_ew,
         "category": category,
         "platform": CATEGORY_PLATFORM[category],
         "region": region,
@@ -231,6 +233,36 @@ def build_record_key(record: dict) -> str:
     return dedup or url or f"{record.get('date', '')}_{record.get('source_name', '')}_{record.get('what', '')}"
 
 
+def prune_existing_articles(client: genai.Client, model_name: str, articles: list, sleep_sec: float) -> list:
+    kept = []
+    removed = 0
+    for item in articles:
+        title = f"{item.get('what', '')} {item.get('who', '')}"
+        summary = f"{item.get('event_detail', '')} {item.get('export_implication', '')}"
+        try:
+            analyzed = analyze_article(
+                client,
+                model_name,
+                title,
+                summary,
+                item.get("country", "미상"),
+                item.get("region", "북미"),
+            )
+            if sleep_sec > 0:
+                time.sleep(sleep_sec)
+            if analyzed["is_ew"]:
+                cleaned = {k: v for k, v in item.items()}
+                cleaned.update({k: v for k, v in analyzed.items() if k != "is_ew"})
+                kept.append(cleaned)
+            else:
+                removed += 1
+        except Exception as exc:
+            print(f"[정리보류] {item.get('what', '')[:30]}: {exc}")
+            kept.append(item)
+    print(f"[기존정리] 제거={removed}건, 유지={len(kept)}건")
+    return kept
+
+
 def main():
     api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key:
@@ -238,16 +270,22 @@ def main():
 
     max_new = int(os.environ.get("MAX_NEW_ARTICLES", "60"))
     sleep_sec = float(os.environ.get("GEMINI_SLEEP_SEC", "0.7"))
+    prune_non_ew = (os.environ.get("PRUNE_NON_EW") or "").strip().lower() in {"1", "true", "yes"}
 
     client = genai.Client(api_key=api_key)
     model_name = resolve_working_model(client)
-    print(f"[설정] 기준일={CUTOFF_DATE}, 모델={model_name}, 1회 신규 상한={max_new}건, 대기={sleep_sec}초")
+    print(
+        f"[설정] 기준일={CUTOFF_DATE}, 모델={model_name}, "
+        f"1회 신규 상한={max_new}건, 기존정리={prune_non_ew}"
+    )
 
     kst = datetime.timezone(datetime.timedelta(hours=9))
     today_str = datetime.datetime.now(kst).strftime("%Y-%m-%d")
 
     sources = load_json(SOURCES_PATH, [])
     existing = [a for a in load_json(DATA_PATH, []) if (a.get("date") or "") >= CUTOFF_DATE]
+    if prune_non_ew and existing:
+        existing = prune_existing_articles(client, model_name, existing, sleep_sec)
 
     by_key = {}
     existing_urls = set()
@@ -259,6 +297,7 @@ def main():
             by_key[key] = item
 
     matched_count = 0
+    filtered_out_count = 0
     added_count = 0
     ai_error_count = 0
     stop_collecting = False
@@ -310,6 +349,10 @@ def main():
                 print(f"[AI오류] {src.get('name', '미상')} - {title[:40]}: {exc}")
                 continue
 
+            if not analyzed.pop("is_ew", False):
+                filtered_out_count += 1
+                continue
+
             record = {
                 "date": pub_date,
                 "source_name": src.get("name", "미상"),
@@ -334,8 +377,8 @@ def main():
     stats[today_str] = len(final_articles)
     save_json(STATS_PATH, dict(sorted(stats.items())))
     print(
-        f"[완료] 매칭={matched_count}건, 신규/갱신={added_count}건, "
-        f"AI오류={ai_error_count}건, 누적={len(final_articles)}건"
+        f"[완료] 매칭={matched_count}건, 비전자전제외={filtered_out_count}건, "
+        f"신규/갱신={added_count}건, AI오류={ai_error_count}건, 누적={len(final_articles)}건"
     )
 
 
