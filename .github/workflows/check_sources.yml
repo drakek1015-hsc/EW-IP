@@ -1,0 +1,23 @@
+name: Check Sources
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install feedparser requests beautifulsoup4
+      - name: Check all RSS and HTML sources
+        run: python scripts/check_sources.py
+      - name: Upload check report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sources-check-report
+          path: data/sources_check_report.json
