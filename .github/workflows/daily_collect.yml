@@ -21,7 +21,6 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
-          PRUNE_NON_EW : true
         run: python scripts/collect.py
       - name: Commit and push data
         run: |
