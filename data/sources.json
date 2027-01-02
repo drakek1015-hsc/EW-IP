@@ -18,7 +18,6 @@
   { "name": "노스롭그루먼", "name_en": "Northrop Grumman", "url": "https://news.northropgrumman.com/news", "type": "업체", "country": "미국", "region": "북미", "mode": "html", "collect_enabled": true },
   { "name": "엘쓰리해리스", "name_en": "L3Harris", "url": "https://www.l3harris.com/newsroom", "type": "업체", "country": "미국", "region": "북미", "mode": "html", "collect_enabled": true },
   { "name": "에피루스", "name_en": "Epirus", "url": "https://www.epirusinc.com/newsroom", "type": "업체", "country": "미국", "region": "북미", "mode": "html", "collect_enabled": true },
-
   { "name": "국방일보", "name_en": "Defense Daily Korea", "url": "https://kookbang.dema.mil.kr/rss/news.xml", "type": "매체", "country": "대한민국", "region": "남중국해", "mode": "rss", "collect_enabled": true },
   { "name": "아시안디펜스뉴스", "name_en": "Asian Defence News", "url": "https://www.asiandefencenews.com/feeds/posts/default?alt=rss", "type": "매체", "country": "말레이시아", "region": "남중국해", "mode": "rss", "collect_enabled": true },
   { "name": "아시안밀리터리리뷰", "name_en": "Asian Military Review", "url": "https://asianmilitaryreview.com/feed/", "type": "매체", "country": "싱가포르", "region": "남중국해", "mode": "rss", "collect_enabled": true },
@@ -45,7 +44,6 @@
   { "name": "미쓰비시전기", "name_en": "Mitsubishi Electric", "url": "https://www.mitsubishielectric.com/news/", "type": "업체", "country": "일본", "region": "남중국해", "mode": "html", "collect_enabled": true },
   { "name": "비엣텔하이테크", "name_en": "Viettel High Tech", "url": "https://viettelhightech.vn/en/news", "type": "업체", "country": "베트남", "region": "남중국해", "mode": "html", "collect_enabled": true },
   { "name": "중산과학연구원", "name_en": "NCSIST", "url": "https://www.ncsist.org.tw/english/News/news.aspx", "type": "업체", "country": "대만", "region": "남중국해", "mode": "html", "collect_enabled": true },
-
   { "name": "이스라엘디펜스", "name_en": "Israel Defense", "url": "https://www.israeldefense.co.il/en/rss.xml", "type": "매체", "country": "이스라엘", "region": "중동", "mode": "rss", "collect_enabled": true },
   { "name": "예루살렘포스트(안보)", "name_en": "Jerusalem Post Defense", "url": "https://www.jpost.com/rss/rssfeedsdefense.aspx", "type": "매체", "country": "이스라엘", "region": "중동", "mode": "rss", "collect_enabled": true },
   { "name": "디펜스아라비아", "name_en": "Defense Arabia", "url": "https://defense-arabia.com/feed/", "type": "매체", "country": "아랍에미리트", "region": "중동", "mode": "rss", "collect_enabled": true },
@@ -61,7 +59,6 @@
   { "name": "에지그룹", "name_en": "EDGE Group", "url": "https://edgegroup.ae/news", "type": "업체", "country": "아랍에미리트", "region": "중동", "mode": "html", "collect_enabled": true },
   { "name": "사미", "name_en": "SAMI", "url": "https://www.sami.com.sa/en/media-center/news", "type": "업체", "country": "사우디아라비아", "region": "중동", "mode": "html", "collect_enabled": true },
   { "name": "아셀산", "name_en": "ASELSAN", "url": "https://www.aselsan.com/en/media/news", "type": "업체", "country": "튀르키예", "region": "중동", "mode": "html", "collect_enabled": true },
-
   { "name": "네이벌뉴스", "name_en": "Naval News", "url": "https://www.navalnews.com/feed/", "type": "매체", "country": "프랑스", "region": "유럽", "mode": "rss", "collect_enabled": true },
   { "name": "유럽안보국방", "name_en": "European Security & Defence", "url": "https://euro-sd.com/feed/", "type": "매체", "country": "독일", "region": "유럽", "mode": "rss", "collect_enabled": true },
   { "name": "유럽방위리뷰", "name_en": "European Defence Review", "url": "https://www.europeandefencereview.com/feed/", "type": "매체", "country": "벨기에", "region": "유럽", "mode": "rss", "collect_enabled": true },
