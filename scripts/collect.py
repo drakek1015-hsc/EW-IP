@@ -32,10 +32,33 @@ CATEGORIES = list(CATEGORY_PLATFORM.keys())
 REGIONS = ["북미", "남중국해", "중동", "유럽"]
 
 EW_KEYWORDS = [
-    "electronic warfare", "ew", "elint", "comint", "sigint", "hpm",
-    "jamming", "radar warning", "spectrum", "counter-uas", "uav", "drone", "satellite",
-    "전자전", "신호수집", "전자공격", "재밍", "전파탐지", "대드론", "무인기", "위성",
+    # 영문 핵심 전자전 용어
+    "electronic warfare", "electronic attack", "electronic protection", "electronic support",
+    "elint", "comint", "sigint", "hpm", "high-power microwave",
+    "jamming", "jammer", "anti-jam", "spoofing", "gnss spoofing",
+    "radar warning", "rwr", "esm", "ecm", "eccm", "ea-18g", "ec-37b", "ea-37b",
+    "electromagnetic spectrum", "spectrum dominance", "spectrum warfare",
+    "counter-uas", "c-uas", "directed energy", "rf warfare",
+    # 한글 핵심 전자전 용어
+    "전자전", "전자공격", "전자보호", "전자지원", "신호정보", "신호수집",
+    "통신감청", "재밍", "재머", "항재밍", "스푸핑", "기만", "전파탐지",
+    "전파방해", "전자기스펙트럼", "대드론", "고출력마이크로파", "지향성에너지",
 ]
+
+# 짧은 영문 약어 오탐 방지(예: new, review, news에 ew가 걸리는 문제 차단)
+EW_WORD_BOUNDARY_RE = re.compile(
+    r"\b(ew|ea|ep|es|elint|comint|sigint|hpm|rwr|esm|ecm|eccm|c-uas|rf)\b",
+    flags=re.IGNORECASE,
+)
+
+
+def is_ew_article(title: str, summary: str) -> bool:
+    text = f"{title} {summary}".lower()
+    if any(kw in text for kw in EW_KEYWORDS):
+        return True
+    if EW_WORD_BOUNDARY_RE.search(text):
+        return True
+    return False
 
 
 def load_json(path: Path, default):
@@ -114,7 +137,7 @@ def resolve_working_model(client: genai.Client) -> str:
 
     for model_name in candidates:
         try:
-            client.models.generate_content(model=model_name, contents="응답: OK")
+            client.models.generate_content(model=model_name, contents='{"ok": true}')
             print(f"[모델확정] {model_name}")
             return model_name
         except Exception as exc:
@@ -218,7 +241,7 @@ def main():
 
     client = genai.Client(api_key=api_key)
     model_name = resolve_working_model(client)
-    print(f"[설정] 모델={model_name}, 1회 신규 상한={max_new}건, 대기={sleep_sec}초")
+    print(f"[설정] 기준일={CUTOFF_DATE}, 모델={model_name}, 1회 신규 상한={max_new}건, 대기={sleep_sec}초")
 
     kst = datetime.timezone(datetime.timedelta(hours=9))
     today_str = datetime.datetime.now(kst).strftime("%Y-%m-%d")
@@ -259,7 +282,7 @@ def main():
             title = entry.get("title", "")
             summary = entry.get("summary", "")
             link = (entry.get("link") or url).strip()
-            if not any(kw in f"{title} {summary}".lower() for kw in EW_KEYWORDS):
+            if not is_ew_article(title, summary):
                 continue
 
             matched_count += 1
